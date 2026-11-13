@@ -319,7 +319,7 @@ public class TransferController implements ITransferController
         } finally {
             if( !Files.exists( fFile_BaseData )){
                 throw new IllegalStateException("Keine Arme - keine Kekse! Datei mit BasisDaten nicht verfügbar!");
-            };
+            }
         }
     }
 

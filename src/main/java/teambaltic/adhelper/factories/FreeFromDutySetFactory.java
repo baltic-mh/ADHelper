@@ -61,7 +61,7 @@ public class FreeFromDutySetFactory implements IItemFactory<FreeFromDutySet>
             return null;
         }
         try{
-            final REASON aReason = FreeFromDuty.REASON.valueOf( aReasonString );
+            final REASON aReason = FreeFromDuty.REASON.valueOf( aReasonString.toUpperCase() );
             return aReason;
         }catch( final Exception fEx ){
             sm_Log.warn("Unzulässige Angabe für Grund zur Arbeitsdienstbefreiung: "+aReasonString );

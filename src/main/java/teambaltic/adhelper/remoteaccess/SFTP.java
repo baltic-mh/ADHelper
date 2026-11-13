@@ -33,7 +33,7 @@ public class SFTP
             final boolean aSuccess = aSFTP.download( "Anmerkungen.txt" );
             System.out.println( "Success: "+aSuccess );
         }catch( final FileSystemException fEx ){
-            fEx.printStackTrace( System.err );;
+            fEx.printStackTrace( System.err );
         }
     }
     Properties props = new Properties();

@@ -95,7 +95,6 @@ public class TeilnehmerFilterController
             case "ResetTextfilter":
                 getTf_Filter().setText( "" );
                 getRowFilter_Text().clear();
-                ;
                 break;
         }
     }

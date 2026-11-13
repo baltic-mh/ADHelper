@@ -72,7 +72,7 @@ public class Templates
                                  .setHorizontalTextAlignment(HorizontalTextAlignment.LEFT);
         subtotalStyle       = stl.style(boldStyle)
                                  .setTopBorder(stl.pen1Point())
-                                 .setHorizontalTextAlignment(HorizontalTextAlignment.RIGHT);;
+                                 .setHorizontalTextAlignment(HorizontalTextAlignment.RIGHT);
 
         final StyleBuilder crosstabGroupStyle      = stl.style(columnTitleStyle);
         final StyleBuilder crosstabGroupTotalStyle = stl.style(columnTitleStyle)
