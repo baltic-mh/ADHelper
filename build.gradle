@@ -10,24 +10,32 @@ plugins {
 }
 
 group = 'teambaltic'
-version = project.findProperty('version') ?: '1.33.1'
+version = project.findProperty('version') ?: '1.50.0'
 
+def applicationMainClass = 'teambaltic.adhelper.gui.ADH_Application'
+def copyRight = '(C) 2014-2026 TeamBaltic'
+def taskGroupJupidator = 'Jupidator'
 
 application {
-    mainClass = 'teambaltic.adhelper.gui.ADH_Application'
+    mainClass = applicationMainClass
 }
 
-tasks.named('run', JavaExec) {
-    mainClass = 'teambaltic.adhelper.gui.ADH_Application'
+repositories {
+    mavenCentral()
 }
-
-repositories { mavenCentral() }
 
 java {
-    toolchain { languageVersion = JavaLanguageVersion.of(21) }
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(21)
+    }
 }
-tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
-tasks.withType(Test).configureEach { useJUnit() }
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
+tasks.withType(Test).configureEach {
+    useJUnit()
+}
 
 dependencies {
     implementation 'log4j:log4j:1.2.17'
@@ -46,19 +54,17 @@ dependencies {
     testImplementation 'nl.jqno.equalsverifier:equalsverifier:3.4.2'
 }
 
-def copyRight = '(C) 2014-2026 TeamBaltic'
-def mainClass = 'teambaltic.adhelper.gui.ADH_Application'
-
-application {
-    mainClass = 'teambaltic.adhelper.gui.ADH_Application'
-}
-def taskGroupJupidator = 'Jupidator'
 def versionParts = project.version.toString().tokenize('-')[0].tokenize('.')
 if (versionParts.size() != 3 || !versionParts.every { it ==~ /\d+/ }) {
     throw new GradleException("Erwartet wird MAJOR.MINOR.PATCH, gefunden: ${project.version}")
 }
-def releaseNumber = (versionParts[2].toInteger() +
-    1000 * (versionParts[1].toInteger() + 1000 * versionParts[0].toInteger())).toString()
+if (versionParts[1].toInteger() > 999 || versionParts[2].toInteger() > 999) {
+    throw new GradleException("MINOR und PATCH müssen für die Release-Nummer kleiner als 1000 sein: ${project.version}")
+}
+def releaseNumber = (
+    versionParts[2].toInteger() +
+    1000 * (versionParts[1].toInteger() + 1000 * versionParts[0].toInteger())
+).toString()
 
 def changeLog = layout.buildDirectory.file('resources/main/CHANGELOG.html').get().asFile
 def releaseNotes = file('RELEASENOTES.txt')
@@ -66,10 +72,12 @@ def releaseNotesActual = file('misc/build-res/ReleaseNotes-actual.txt')
 def distributionFolderRoot = file('Releases')
 def distributionFolder = new File(distributionFolderRoot, releaseNumber)
 def documentation = file('misc/Dokumentation/Dokumentation.txt')
+
 def jupidatorProps = [
-    basename: 'releases', filename: 'releases.xml',
-    version: project.version.toString(), releaseNum: releaseNumber,
-    urlroot: "http://syniphos.i234.me/~kvk/Download/${project.name}",
+    basename: 'releases',
+    filename: 'releases.xml',
+    version: project.version.toString(),
+    releaseNum: releaseNumber,
     distributionFolderRoot: distributionFolderRoot,
     distributionFolder: distributionFolder,
     releaseNotesActual: releaseNotesActual
@@ -78,6 +86,7 @@ def jupidatorProps = [
 // BuildConfig wird als Quelltext generiert; das alte Drittanbieter-Plugin entfällt.
 def generatedBuildConfigDir = layout.buildDirectory.dir('generated/sources/buildConfig/java/main')
 sourceSets.main.java.srcDir(generatedBuildConfigDir)
+
 tasks.register('generateBuildConfig') {
     outputs.dir(generatedBuildConfigDir)
     doLast {
@@ -99,43 +108,45 @@ public final class BuildConfig {
         new File(targetDir, 'BuildConfig.java').setText(javaSource, 'UTF-8')
     }
 }
-tasks.named('compileJava') { dependsOn tasks.named('generateBuildConfig') }
+tasks.named('compileJava') {
+    dependsOn tasks.named('generateBuildConfig')
+}
 
+// Changelog direkt im selben Gradle-Lauf erzeugen; kein verschachtelter Gradle-Prozess.
 tasks.register('gitChangelogTask', se.bjurr.gitchangelog.plugin.gradle.GitChangelogTask) {
     file.set(changeLog)
     templateContent.set(file('misc/build-res/changelog.html.template').getText('UTF-8'))
 }
-tasks.register('exec_gitChangelogTask', Exec) {
-    group = taskGroupJupidator
-    workingDir = projectDir
-    if (System.getProperty('os.name').toLowerCase(Locale.ROOT).contains('windows')) {
-        commandLine 'cmd', '/c', 'gradlew.bat', 'gitChangelogTask'
-    } else {
-        commandLine './gradlew', 'gitChangelogTask'
-    }
-}
 tasks.register('do_gitChangelogTask') {
     group = taskGroupJupidator
-    dependsOn tasks.named('exec_gitChangelogTask')
+    dependsOn tasks.named('gitChangelogTask')
 }
 
-tasks.named('jar', Jar) { manifest { attributes('Main-Class': mainClass) } }
+tasks.named('jar', Jar) {
+    manifest {
+        attributes('Main-Class': applicationMainClass)
+    }
+}
 tasks.named('shadowJar') {
     archiveClassifier.set('all')
-    manifest { attributes('Main-Class': mainClass) }
+    manifest {
+        attributes('Main-Class': applicationMainClass)
+    }
 }
+
 launch4j {
     outfile = "${project.name}.exe"
-    mainClassName = mainClass
+    mainClassName = applicationMainClass
     headerType = 'gui'
-    //icon = 'misc/build-res/ADHelper.ico'
+    // windres benötigt auf Windows Schrägstriche im absoluten Icon-Pfad.
     icon = file('misc/build-res/ADHelper.ico').absolutePath.replace('\\', '/')
-    // Launch4j verwendet das Shadow-JAR direkt; keine separaten Runtime-JARs kopieren.
     copyConfigurable = []
     jarTask = tasks.shadowJar
     copyright = copyRight
 }
-tasks.named('createExe') { dependsOn tasks.named('shadowJar') }
+tasks.named('createExe') {
+    dependsOn tasks.named('shadowJar')
+}
 
 tasks.register('updateReleaseNotes') {
     group = taskGroupJupidator
@@ -144,32 +155,54 @@ tasks.register('updateReleaseNotes') {
     outputs.file(releaseNotes)
     doLast {
         def updater = new ReleaseNotesUpdater(
-            version: project.version.toString(), releaseNum: releaseNumber,
-            releaseNotes: releaseNotes, releaseNotesActual: releaseNotesActual
+            version: project.version.toString(),
+            releaseNum: releaseNumber,
+            releaseNotes: releaseNotes,
+            releaseNotesActual: releaseNotesActual
         )
-        if (updater.process() != 0) throw new GradleException('ReleaseNotesUpdater.process ging schief!')
-    }
-}
-def exeFile = layout.buildDirectory.file("launch4j/${project.name}.exe").get().asFile
-tasks.register('copyArtifacts', Copy) {
-    group = taskGroupJupidator
-    dependsOn tasks.named('createExe'), tasks.named('updateReleaseNotes'), tasks.named('do_gitChangelogTask')
-    from(exeFile, changeLog, releaseNotes, documentation)
-    into(distributionFolder)
-}
-tasks.register('updateJupidator') {
-    group = taskGroupJupidator
-    dependsOn tasks.named('copyArtifacts')
-    inputs.file(releaseNotesActual)
-    outputs.file(new File(distributionFolderRoot, jupidatorProps.filename))
-    outputs.dir(distributionFolder)
-    doLast {
-        def updater = new Jupidator(jupidatorProps)
-        def result = updater.process()
-        if (result != 0) throw new GradleException("Jupidator.process ging schief! ReturnCode = ${result}")
+        updater.process()
     }
 }
 
+def exeFile = layout.buildDirectory.file("launch4j/${project.name}.exe").get().asFile
+tasks.register('copyArtifacts', Copy) {
+    group = taskGroupJupidator
+    dependsOn tasks.named('createExe'),
+              tasks.named('updateReleaseNotes'),
+              tasks.named('do_gitChangelogTask')
+    from(exeFile, changeLog, releaseNotes, documentation)
+    into(distributionFolder)
+}
+
+tasks.register('updateJupidator') {
+    group = taskGroupJupidator
+    description = 'Erstellt lokal das Release-Verzeichnis und aktualisiert Releases/releases.xml.'
+    dependsOn tasks.named('copyArtifacts')
+    inputs.file(releaseNotesActual)
+    inputs.file(new File(distributionFolderRoot, 'releases.xml'))
+    outputs.file(new File(distributionFolderRoot, 'releases.xml'))
+    outputs.dir(distributionFolder)
+    doLast {
+        def updater = new Jupidator([
+            basename: 'releases',
+            filename: 'releases.xml',
+            version: project.version.toString(),
+            releaseNum: releaseNumber,
+            distributionFolderRoot: distributionFolderRoot,
+            distributionFolder: distributionFolder,
+            releaseNotesActual: releaseNotesActual
+        ])
+        updater.process()
+    }
+}
+
+tasks.register('prepareRelease') {
+    group = taskGroupJupidator
+    description = 'Bereitet das Release vollständig lokal vor; kein Git-Tag und kein Upload.'
+    dependsOn tasks.named('updateJupidator')
+}
+
+// SSH-Konfiguration: Upload und Aktivierung bleiben bewusst getrennte manuelle Schritte.
 ssh.settings {
     dryRun = project.hasProperty('dryRun')
     knownHosts = addHostKey(file("$buildDir/known_hosts"))
@@ -182,25 +215,30 @@ remotes {
         identity = file("${projectDir}/misc/build-res/id_rsa.kvk@syniphos")
     }
 }
+
 tasks.register('ssh_upload') {
     group = taskGroupJupidator
+    description = 'Lädt Release-Dateien und releases-new.xml hoch, aktiviert das Release aber nicht.'
     dependsOn tasks.named('updateJupidator')
     doLast {
         ssh.run {
             session(remotes.web01) {
-                put from: new File(distributionFolderRoot, jupidatorProps.filename).absolutePath,
-                    into: "www/Download/${project.name}/${jupidatorProps.basename}-new.xml"
-                put from: distributionFolder.absolutePath, into: "www/Download/${project.name}"
+                put from: distributionFolder.absolutePath,
+                    into: "www/Download/${project.name}"
+                put from: new File(distributionFolderRoot, 'releases.xml').absolutePath,
+                    into: "www/Download/${project.name}/releases-new.xml"
             }
         }
     }
 }
+
 tasks.register('ssh_release') {
     group = taskGroupJupidator
+    description = 'Aktiviert die zuvor hochgeladene releases-new.xml auf dem Server.'
     doLast {
         ssh.run {
             session(remotes.web01) {
-                execute "mv www/Download/${project.name}/${jupidatorProps.basename}-new.xml www/Download/${project.name}/${jupidatorProps.filename}"
+                execute "mv www/Download/${project.name}/releases-new.xml www/Download/${project.name}/releases.xml"
             }
         }
     }
@@ -209,9 +247,13 @@ tasks.register('ssh_release') {
 release {
     failOnUnversionedFiles = true
     failOnCommitNeeded = true
+    // Der Release-Plugin-Build erzeugt nur die EXE.
+    // Die lokale Release-/Jupidator-Vorbereitung erfolgt bewusst separat über prepareRelease.
+    // Es findet ausdrücklich kein SSH-Upload statt.
     buildTasks = ['createExe']
     tagTemplate = '$name-$version'
     preTagCommitMessage = 'Neues Release: '
     newVersionCommitMessage = 'Vorbereitung für nächste Version: '
 }
-tasks.named('afterReleaseBuild') { dependsOn tasks.named('ssh_upload') }
+
+// Absichtlich KEINE Abhängigkeit von afterReleaseBuild zu ssh_upload.
