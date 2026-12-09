@@ -17,13 +17,13 @@
         
     <arch>
             
-      <file destdir="${APPHOME}" name="ADHelper.exe" size="31916131" sourcedir="1050000"/>
+      <file destdir="${APPHOME}" name="ADHelper.exe" size="31916222" sourcedir="1050000"/>
             
-      <file destdir="${APPHOME}\misc" name="CHANGELOG.html" size="86284" sourcedir="1050000"/>
+      <file destdir="${APPHOME}\misc" name="CHANGELOG.html" size="86698" sourcedir="1050000"/>
             
       <file destdir="${APPHOME}\misc" name="Dokumentation.txt" size="19418" sourcedir="1050000"/>
             
-      <file destdir="${APPHOME}\misc" name="RELEASENOTES.txt" size="19164" sourcedir="1050000"/>
+      <file destdir="${APPHOME}\misc" name="RELEASENOTES.txt" size="19080" sourcedir="1050000"/>
           
     </arch>
       
