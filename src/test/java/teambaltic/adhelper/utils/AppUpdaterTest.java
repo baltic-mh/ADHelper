@@ -64,10 +64,10 @@ public class AppUpdaterTest
 +"# https://raw.githubusercontent.com/baltic-mh/ADHelper/master/Update.url\r\n"
 +"# Die folgende Adresse wird vom Programm ADHelper ausgelesen und für die\r\n"
 +"# automatische Aktualisierung benutzt:\r\n"
-+"  http://syniphos.i234.me/~kvk/Download/ADHelper/releases.xml  ";
++"  https://syniphos1.i234.me:440/~kvk/Download/ADHelper/releases.xml  ";
         final List<String> aNonCommentLines = AppUpdater.getNonCommentLines( aMultiLineString );
         assertEquals("Anzahl Zeilen", 1, aNonCommentLines.size());
-        assertEquals("Zeile", "http://syniphos.i234.me/~kvk/Download/ADHelper/releases.xml", aNonCommentLines.get(0) );
+        assertEquals("Zeile", "https://syniphos1.i234.me:440/~kvk/Download/ADHelper/releases.xml", aNonCommentLines.get(0) );
     }
 
 }

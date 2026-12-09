@@ -20,6 +20,6 @@
 #[ÄNDERUNG] Für ein geändertes Verhalten
 #
 ###############################################################################
-//RELEASE: 1033000
+//RELEASE: 1050000
 ###############################################################################
-[NEU] Filter für Mitgliederliste eingeführt
+[ÄNDERUNG] Build-Prozess radikal modernisiert

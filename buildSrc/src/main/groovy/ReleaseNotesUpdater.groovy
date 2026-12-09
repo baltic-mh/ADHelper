@@ -1,15 +1,16 @@
 /**
- * @file
- *
  * Created on 07.11.2016
  * by <a href="mailto:mhw@teambaltic.de">Mathias-H.&nbsp;Weber&nbsp;(MW)</a>
  *
- * Coole Software - Mein Beitrag im Kampf gegen die Klimaerw�rmung!
+ * Coole Software - Mein Beitrag im Kampf gegen die Klimaerwärmung!
  *
  * Copyright (C) 2016 TeamBaltic
  */
 //#############################################################################
-
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.time.LocalDate
 
 //########################################################################
 /**
@@ -18,129 +19,84 @@
  * ReleaseNummer, die Version und das Datum vorangestellt.
  * Kommentare aus der eingelesenen Datei werden ignoriert.
  */
-public class ReleaseNotesUpdater
-{
-    static String SEP_LINE = '='*80
-    static String NL       = "\r\n"
+class ReleaseNotesUpdater {
+    private static final String SEP_LINE = '=' * 80
+    private static final String NL = System.lineSeparator()
 
-    String  version
-    String  releaseNum
-    File    releaseNotesActual
-    File    releaseNotes
-    
-    public ReleaseNotes( Map fProps )
-    {
-        version     = fProps.version
-        releaseNum  = fProps.releaseNum
-        releaseNotes        = fProps.releaseNotes
-        releaseNotesActual  = fProps.releaseNotesActual
-    }
+    String version
+    String releaseNum
+    File releaseNotesActual
+    File releaseNotes
 
-    boolean isReleaseNotesActualFileUptodate()
-    {
-        boolean upToDate = false
-        releaseNotesActual.withReader { reader ->
-            String line
-            while( line = reader.readLine() ) {
-                if( !line.startsWith("//RELEASE:")  ) {
-                    continue
-                }
-                def group = ( line =~ /^\/\/RELEASE:\s*(\d+)/ )
-                if( !group.hasGroup() || group.size() == 0 ){
-                    break;
-                }
-                String releaseNumInFile = group[0][1]
-                if( releaseNumInFile == releaseNum ){
-                    upToDate = true
-                }
-                break;
-            }
+    ReleaseNotesUpdater(Map props) {
+        version = props.version?.toString()
+        releaseNum = props.releaseNum?.toString()
+        releaseNotes = props.releaseNotes as File
+        releaseNotesActual = props.releaseNotesActual as File
+        if (!version || !releaseNum || !releaseNotes || !releaseNotesActual) {
+            throw new IllegalArgumentException('version, releaseNum und beide Dateipfade sind erforderlich.')
         }
-        return upToDate
     }
-    boolean isReleaseNotesFileUptodate()
-    {
-        boolean upToDate = false
-        releaseNotes.withReader { reader ->
-            String line
-            while( line = reader.readLine() ) {
-                if( !line.startsWith("Release")  ) {
-                    continue
-                }
-                def group = ( line =~ /Release:\s*(\d+)\s+/ )
-                if( !group.hasGroup() || group.size() == 0 ){
-                    break;
-                }
-                String latestReleaseNumInFile = group[0][1]
-                if( latestReleaseNumInFile == releaseNum ){
-                    upToDate = true
-                }
-                break;
-            }
-        }
-        return upToDate
-    }
-    
-    void writeNewReleaseNotesFile( String newText )
-    {
-        def parent = releaseNotes.getParent()
-        String[] parts = releaseNotes.getName().split("\\.")
-        String basename = parts[0]
-        String ext      = parts[1]
-        File releaseNotes_New = new File(parent, basename+'-new.'+ext)
 
-        releaseNotes_New.write(newText,'UTF-8')
-        
-        // Alte Datei aus dem Weg räumen:
-        File releaseNotes_Prev = new File(parent+"/"+basename+'-previous.'+ext)
-        releaseNotes_Prev.delete()
-        releaseNotes.renameTo( releaseNotes_Prev )
-        
-        // Neue Datei ersetzt die alte:
-        releaseNotes.delete()
-        releaseNotes_New.renameTo(releaseNotes )
+    boolean isReleaseNotesActualFileUptodate() {
+        if (!releaseNotesActual.isFile()) throw new FileNotFoundException("Datei nicht gefunden: ${releaseNotesActual}")
+        def found = releaseNotesActual.readLines('UTF-8').findResult { line ->
+            def m = line =~ /^\\/\\/RELEASE:\\s*(\\d+)/
+            m.find() ? m.group(1) : null
+        }
+        found == releaseNum
     }
-    
-    int process()
-    {
-        boolean upToDate = isReleaseNotesFileUptodate() 
-        if( upToDate ){
-            println "Datei '$releaseNotes' enthält bereits Eintrag für Release '$releaseNum'"
+
+    boolean isReleaseNotesFileUptodate() {
+        if (!releaseNotes.isFile()) throw new FileNotFoundException("Datei nicht gefunden: ${releaseNotes}")
+        def found = releaseNotes.readLines('UTF-8').findResult { line ->
+            def m = line =~ /^Release:\\s*(\\d+)\\s+/
+            m.find() ? m.group(1) : null
+        }
+        found == releaseNum
+    }
+
+    private static void moveReplacing(File source, File target) {
+        try {
+            Files.move(source.toPath(), target.toPath(),
+                StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+        } catch (AtomicMoveNotSupportedException ignored) {
+            Files.move(source.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+        }
+    }
+
+    private void writeNewReleaseNotesFile(String text) {
+        File parent = releaseNotes.absoluteFile.parentFile
+        if (!parent.exists() && !parent.mkdirs()) throw new IOException("Verzeichnis kann nicht angelegt werden: ${parent}")
+        String name = releaseNotes.name
+        int dot = name.lastIndexOf('.')
+        String base = dot > 0 ? name.substring(0, dot) : name
+        String ext = dot > 0 ? name.substring(dot) : ''
+        File temp = new File(parent, "${base}-new${ext}")
+        File previous = new File(parent, "${base}-previous${ext}")
+        temp.setText(text, 'UTF-8')
+        if (releaseNotes.exists()) moveReplacing(releaseNotes, previous)
+        moveReplacing(temp, releaseNotes)
+    }
+
+    int process() {
+        if (isReleaseNotesFileUptodate()) {
+            println "Datei '${releaseNotes}' enthält bereits Release '${releaseNum}'."
             return -1
         }
-        upToDate = isReleaseNotesActualFileUptodate() 
-        if( !upToDate ){
-            println "Datei '$releaseNotesActual' enthält keinen Eintrag für Release '$releaseNum'"
+        if (!isReleaseNotesActualFileUptodate()) {
+            println "Datei '${releaseNotesActual}' enthält keinen Eintrag für Release '${releaseNum}'."
             return -1
         }
 
-        String text_ReleaseNotes = releaseNotes.text
-        StringBuffer newText = new StringBuffer()
-        newText.append(SEP_LINE).append(NL)
-        def today = new Date().format( "YYYY-MM-dd" )
-         newText.append( "Release: $releaseNum\tVersion: $version\tDatum: $today").append(NL)
-        releaseNotesActual.eachLine{
-            line ->
-                if( line.startsWith("#")  ) return
-                if( line.startsWith("//") ) return
-                newText.append(line).append(NL)
+        StringBuilder text = new StringBuilder()
+        text.append(SEP_LINE).append(NL)
+        text.append("Release: ${releaseNum}\tVersion: ${version}\tDatum: ${LocalDate.now()}").append(NL)
+        releaseNotesActual.eachLine('UTF-8') { line ->
+            if (!line.startsWith('#') && !line.startsWith('//')) text.append(line).append(NL)
         }
-        newText.append(text_ReleaseNotes)
-        writeNewReleaseNotesFile( newText.toString() )
-        
+        text.append(releaseNotes.getText('UTF-8'))
+        writeNewReleaseNotesFile(text.toString())
         return 0
     }
-
-    static int main(args){
-        
-        def testObject = new ReleaseNotesUpdater(
-            version             : "1.2.3",
-            releaseNum          : "1002003",
-            releaseNotes        : new File('d:\\Mathias\\Entwicklung\\Projekte\\Test\\Jupidator-Test\\RELEASENOTES.txt'),
-            releaseNotesActual  : new File('d:\\Mathias\\Entwicklung\\Projekte\\Test\\Jupidator-Test\\misc\\build-res\\ReleaseNotes-actual.txt'),
-        )
-        return testObject.process();
-    }
 }
-
-//#############################################################################
