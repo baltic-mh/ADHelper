@@ -146,8 +146,9 @@ tasks.named('shadowJar') {
 launch4j {
     outfile = "${project.name}.exe"
     mainClassName = applicationMainClass
-    // Die Runtime liegt im Auslieferungsverzeichnis direkt neben der EXE.
-    bundledJrePath = 'runtime'
+    // Die Runtime liegt versionsgebunden neben der EXE; so kann ein Update
+    // eine neue Runtime installieren, ohne die gerade laufende zu überschreiben.
+    bundledJrePath = "runtime-${releaseNumber}"
     jreMinVersion = '21.0.0'
     requires64Bit = true
     headerType = 'gui'
@@ -204,9 +205,9 @@ tasks.register('copyArtifacts', Copy) {
               tasks.named('updateReleaseNotes'),
               tasks.named('do_gitChangelogTask')
     from(exeFile, changeLog, releaseNotes, documentation)
-    // jlink liefert bin/, conf/ und lib/; im Paket liegen diese unter runtime/.
+    // jlink liefert bin/, conf/ und lib/; im Paket liegen diese unter runtime-<ReleaseNummer>/.
     from(windowsRuntimeDir) {
-        into 'runtime'
+        into "runtime-${releaseNumber}"
     }
     into(distributionFolder)
 }
@@ -217,6 +218,7 @@ tasks.register('updateJupidator') {
     dependsOn tasks.named('copyArtifacts')
     inputs.file(releaseNotesActual)
     inputs.file(new File(distributionFolderRoot, 'releases.xml'))
+    inputs.file(file('buildSrc/src/main/groovy/Jupidator.groovy'))
     outputs.file(new File(distributionFolderRoot, 'releases.xml'))
     outputs.dir(distributionFolder)
     doLast {
@@ -246,7 +248,7 @@ ssh.settings {
 }
 remotes {
     web01 {
-        host = 'syniphos.i234.me'
+        host = 'syniphos1.i234.me'
         port = 5022
         user = 'kvk'
         identity = file("${projectDir}/misc/build-res/id_rsa.kvk@syniphos")
@@ -258,10 +260,27 @@ tasks.register('ssh_upload') {
     description = 'Lädt Release-Dateien und releases-new.xml hoch, aktiviert das Release aber nicht.'
     dependsOn tasks.named('updateJupidator')
     doLast {
+        // Nur Dateien direkt im Release-Verzeichnis hochladen.
+        // Der entpackte Runtime-Ordner bleibt lokal für Launch4j; auf dem
+        // Server wird ausschließlich runtime-<ReleaseNummer>.zip benötigt.
+        def releaseFiles = project.files(
+            (distributionFolder.listFiles() ?: []).findAll { it.isFile() }
+        )
+        if (releaseFiles.isEmpty()) {
+            throw new GradleException("Keine Release-Dateien zum Hochladen gefunden: ${distributionFolder}")
+        }
+
         ssh.run {
             session(remotes.web01) {
-                put from: distributionFolder.absolutePath,
-                    into: "www/Download/${project.name}"
+                // Jupidator interpretiert sourcedir="<ReleaseNummer>" relativ
+                // zur baseurl. Release-Dateien müssen daher im Versionsordner liegen.
+                def remoteReleaseDir = "www/Download/${project.name}/${releaseNumber}"
+                execute "mkdir -p '${remoteReleaseDir}'"
+
+                put from: releaseFiles,
+                    into: remoteReleaseDir
+
+                // Die Test-Update-XML liegt direkt im Anwendungsverzeichnis.
                 put from: new File(distributionFolderRoot, 'releases.xml').absolutePath,
                     into: "www/Download/${project.name}/releases-new.xml"
             }

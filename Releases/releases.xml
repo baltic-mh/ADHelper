@@ -1,6 +1,6 @@
-<?xml version="1.0" encoding="UTF-8"?><updatelist application="ADHelper" baseurl="https://syniphos1.i234.me/~kvk/Download/ADHelper">
+<?xml version="1.0" encoding="UTF-8"?><updatelist application="ADHelper" baseurl="https://syniphos1.i234.me:440/~kvk/Download/ADHelper">
     
-  <architect arch="x86" os="Windows" tag="win32">
+  <architect arch="amd64" os="Windows" tag="win64">
         
     <launcher exec="${APPHOME}/ADHelper.exe"/>
       
@@ -17,13 +17,15 @@
         
     <arch>
             
-      <file destdir="${APPHOME}" name="ADHelper.exe" size="31916222" sourcedir="1050000"/>
+      <file destdir="${APPHOME}" name="ADHelper.exe" size="31916335" sourcedir="1050000"/>
             
-      <file destdir="${APPHOME}\misc" name="CHANGELOG.html" size="86698" sourcedir="1050000"/>
+      <file destdir="${APPHOME}\misc" name="CHANGELOG.html" size="87122" sourcedir="1050000"/>
             
       <file destdir="${APPHOME}\misc" name="Dokumentation.txt" size="19418" sourcedir="1050000"/>
             
       <file destdir="${APPHOME}\misc" name="RELEASENOTES.txt" size="19080" sourcedir="1050000"/>
+            
+      <file destdir="${APPHOME}" name="runtime-1050000" size="36388461" sourcedir="1050000" compress="zip"/>
           
     </arch>
       

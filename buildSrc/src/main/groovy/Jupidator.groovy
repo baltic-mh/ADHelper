@@ -2,9 +2,15 @@ import groovy.xml.MarkupBuilder
 import groovy.xml.XmlParser
 import groovy.xml.XmlUtil
 
+import java.io.BufferedOutputStream
+import java.io.FileOutputStream
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
+import java.nio.file.Path
 import java.nio.file.StandardCopyOption
+import java.util.stream.Stream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 
 /**
  * Aktualisiert die Jupidator-Update-Datei.
@@ -12,6 +18,11 @@ import java.nio.file.StandardCopyOption
  * Die bestehende Versionshistorie bleibt erhalten. Die vorherige XML-Datei
  * wird als releases-previous.xml gesichert. Ein erneuter Lauf für dieselbe
  * Release-Nummer baut die neue XML-Datei erneut auf Basis dieser Sicherung auf.
+ *
+ * Die Windows-Java-Runtime wird als versionsgebundenes ZIP-Paket ausgeliefert.
+ * Jede ADHelper-Version erhält einen eigenen Runtime-Ordner. Dadurch muss ein
+ * laufender Jupidator-Deployer nicht die Java-Executable überschreiben, mit der
+ * er selbst gestartet wurde.
  */
 class Jupidator {
     String version
@@ -42,6 +53,10 @@ class Jupidator {
         }
     }
 
+    private String getRuntimeDirectoryName() {
+        "runtime-${releaseNum}"
+    }
+
     private static Node parseXml(File source) {
         if (!source.isFile()) {
             throw new FileNotFoundException("Jupidator-XML nicht gefunden: ${source}")
@@ -57,12 +72,11 @@ class Jupidator {
         List<Map<String, String>> changes = []
         Map<String, String> current = null
 
-			source.eachLine('UTF-8') { line ->
-			    String trimmed = line.replace('\uFEFF', '').trim()
-			
-			    if (!trimmed || trimmed.startsWith('#') || trimmed.startsWith('//')) {
-			        return
-			    }
+        source.eachLine('UTF-8') { line ->
+            String trimmed = line.replace('\uFEFF', '').trim()
+            if (!trimmed || trimmed.startsWith('#') || trimmed.startsWith('//')) {
+                return
+            }
 
             int splitAt = line.indexOf(']')
             if (splitAt >= 0 && line.substring(0, splitAt).contains('[')) {
@@ -104,11 +118,78 @@ class Jupidator {
         writer.toString()
     }
 
+    /**
+     * Erstellt runtime-<releaseNum>.zip mit der Ordnerstruktur
+     * runtime-<releaseNum>/... im ZIP-Archiv.
+     *
+     * Jupidator erkennt ZIP-Dateien mit mehreren Dateieinträgen als Paket und
+     * installiert deren Verzeichnisstruktur rekursiv unter ${APPHOME}.
+     */
+    private File createRuntimeArchive(File releaseFolder) {
+        String runtimeDirectoryName = getRuntimeDirectoryName()
+        File runtimeFolder = new File(releaseFolder, runtimeDirectoryName)
+        File javaExecutable = new File(runtimeFolder, 'bin/java.exe')
+
+        if (!javaExecutable.isFile()) {
+            throw new FileNotFoundException(
+                "Die mitgelieferte Windows-Java-Runtime fehlt: ${javaExecutable}"
+            )
+        }
+
+        File archive = new File(releaseFolder, "${runtimeDirectoryName}.zip")
+        File temporaryArchive = new File(releaseFolder, "${runtimeDirectoryName}.zip.tmp")
+
+        List<Path> runtimeFiles = []
+        Stream<Path> pathStream = Files.walk(runtimeFolder.toPath())
+        try {
+            pathStream.filter { Path path -> Files.isRegularFile(path) }
+                .forEach { Path path -> runtimeFiles.add(path) }
+        } finally {
+            pathStream.close()
+        }
+        runtimeFiles.sort { Path left, Path right -> left.toString() <=> right.toString() }
+
+        if (runtimeFiles.size() < 2) {
+            throw new IllegalStateException(
+                "Die Runtime enthält unerwartet weniger als zwei Dateien: ${runtimeFolder}"
+            )
+        }
+
+        ZipOutputStream zip = new ZipOutputStream(
+            new BufferedOutputStream(new FileOutputStream(temporaryArchive))
+        )
+        try {
+            try {
+                runtimeFiles.each { Path path ->
+                    String relativePath = runtimeFolder.toPath().relativize(path).toString()
+                        .replace(File.separator, '/')
+                    ZipEntry entry = new ZipEntry("${runtimeDirectoryName}/${relativePath}")
+                    entry.setTime(Files.getLastModifiedTime(path).toMillis())
+                    zip.putNextEntry(entry)
+                    Files.copy(path, zip)
+                    zip.closeEntry()
+                }
+            } finally {
+                zip.close()
+            }
+        } catch (Exception ex) {
+            temporaryArchive.delete()
+            throw ex
+        }
+
+        moveReplacing(temporaryArchive, archive)
+        println "Java-Runtime paketiert: ${archive} (${archive.length()} Bytes)"
+        archive
+    }
+
     private List<File> getDistributionFiles() {
         File folder = new File(distributionFolder)
         if (!folder.isDirectory()) {
             throw new FileNotFoundException("Release-Verzeichnis nicht gefunden: ${folder}")
         }
+
+        // Das Runtime-ZIP wird aus dem versionierten Runtime-Ordner erzeugt.
+        createRuntimeArchive(folder)
 
         List<File> files = (folder.listFiles() ?: [])
             .findAll { it.isFile() }
@@ -119,6 +200,9 @@ class Jupidator {
         }
         if (!files.any { it.name.toLowerCase(Locale.ROOT).endsWith('.exe') }) {
             throw new IllegalStateException("Im Release-Verzeichnis fehlt die Windows-EXE: ${folder}")
+        }
+        if (!files.any { it.name == "${getRuntimeDirectoryName()}.zip" }) {
+            throw new IllegalStateException("Das Runtime-ZIP fehlt im Release-Verzeichnis: ${folder}")
         }
         files
     }
@@ -132,17 +216,32 @@ class Jupidator {
         new Node(versionNode, 'description', makeDescription(getChanges(releaseNotesActual)))
         Node archNode = new Node(versionNode, 'arch')
 
-        files.each { File item ->
-            String destination = item.name.toLowerCase(Locale.ROOT).endsWith('.exe')
-                ? '${APPHOME}'
-                : '${APPHOME}\\misc'
+        String runtimeDirectoryName = getRuntimeDirectoryName()
+        String runtimeArchiveName = "${runtimeDirectoryName}.zip"
 
-            new Node(archNode, 'file', [
-                destdir: destination,
-                name: item.name,
-                size: item.length().toString(),
-                sourcedir: releaseNum
-            ])
+        files.each { File item ->
+            if (item.name == runtimeArchiveName) {
+                // name ohne .zip: Jupidator ergänzt die Endung über compress="zip".
+                // Der ZIP-Inhalt enthält runtime-<releaseNum>/ als obersten Ordner.
+                new Node(archNode, 'file', [
+                    destdir: '${APPHOME}',
+                    name: runtimeDirectoryName,
+                    size: item.length().toString(),
+                    sourcedir: releaseNum,
+                    compress: 'zip'
+                ])
+            } else {
+                String destination = item.name.toLowerCase(Locale.ROOT).endsWith('.exe')
+                    ? '${APPHOME}'
+                    : '${APPHOME}\\misc'
+
+                new Node(archNode, 'file', [
+                    destdir: destination,
+                    name: item.name,
+                    size: item.length().toString(),
+                    sourcedir: releaseNum
+                ])
+            }
         }
 
         versionNode
