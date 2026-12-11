@@ -1,0 +1,37 @@
+= ADHelper
+Mathias-H. Weber <mhw@teambaltic.de>
+12. Dezember 2026
+:doctype: book
+:encoding: utf-8
+:lang: de
+//:toc: left
+//:toclevels: 4
+//:toc-title: Inhaltsverzeichnis
+:last-update-label: Erstellt mit Asciidoctor v{asciidoctor-version} : Zuletzt geändert:
+:icons: font
+:numbered:
+:source-highlighter: highlightjs
+
+Um den Build-Prozess erfolgreich durchführen zu können, muss die Datei
+
+.\misc\build-res\id_rsa.kvk@syniphos
+
+vorhanden sein. 
+
+[IMPORTANT]
+====
+Diese Datei ist nicht Bestandteil des Repositories und muss separat bereitgestellt werden!
+====
+
+Die Datei enthält den privaten Schlüssel für den SSH-Zugang zum Server. Sie wird benötigt, um die Artefakte auf den Server hochzuladen.
+
+[IMPORTANT]
+====
+Die Schlüssel-Dateien sind mit folgendem Befehl zu erzeugen: 
+
+	ssh-keygen -t rsa -b 4096 -m PEM -C "Username@KVK"
+====
+
+Der private Schlüssel muss in der Datei .`\misc\build-res\id_rsa.kvk@syniphos` gespeichert werden. Der öffentliche Schlüssel muss auf dem Server hinterlegt werden in der Datei `~kvk/.ssh/authorized_keys`.
+
+Weitere Informationen für Entwickler sind im link:http://baltic-mh.github.io/ADHelper/html/developers-guide.html[Entwicklerhandbuch] zu finden.
