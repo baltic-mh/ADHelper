@@ -291,6 +291,7 @@ tasks.register('ssh_upload') {
 tasks.register('ssh_release') {
     group = taskGroupJupidator
     description = 'Aktiviert die zuvor hochgeladene releases-new.xml auf dem Server.'
+    dependsOn tasks.named('ssh_upload')
     doLast {
         ssh.run {
             session(remotes.web01) {
@@ -312,4 +313,4 @@ release {
     newVersionCommitMessage = 'Vorbereitung für nächste Version: '
 }
 
-// Absichtlich KEINE Abhängigkeit von afterReleaseBuild zu ssh_upload.
+afterReleaseBuild.dependsOn ssh_upload
