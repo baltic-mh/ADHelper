@@ -30,6 +30,15 @@ java {
     }
 }
 
+// Eigene Java-21-Runtime für die Windows-x64-Auslieferung.
+// java.se deckt die Java-SE-Module (u. a. Swing/AWT, Logging, XML und SQL) ab.
+// Die beiden zusätzlichen Module werden von Bibliotheken bzw. TLS-Kryptografie benötigt.
+def java21Launcher = javaToolchains.launcherFor {
+    languageVersion = JavaLanguageVersion.of(21)
+}
+def windowsRuntimeDir = layout.buildDirectory.dir('runtime/windows-x64')
+def windowsRuntimeModules = 'java.se,jdk.crypto.ec,jdk.unsupported'
+
 tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'
 }
@@ -137,6 +146,10 @@ tasks.named('shadowJar') {
 launch4j {
     outfile = "${project.name}.exe"
     mainClassName = applicationMainClass
+    // Die Runtime liegt im Auslieferungsverzeichnis direkt neben der EXE.
+    bundledJrePath = 'runtime'
+    jreMinVersion = '21.0.0'
+    requires64Bit = true
     headerType = 'gui'
     // windres benötigt auf Windows Schrägstriche im absoluten Icon-Pfad.
     icon = file('misc/build-res/ADHelper.ico').absolutePath.replace('\\', '/')
@@ -144,8 +157,28 @@ launch4j {
     jarTask = tasks.shadowJar
     copyright = copyRight
 }
+// Erzeugt eine eigenständige Java-21-Runtime. Der Build muss dafür mit einem
+// Windows-JDK 21 (x64) laufen; eine JRE allein enthält jlink nicht.
+tasks.register('createWindowsRuntime', Exec) {
+    group = taskGroupJupidator
+    description = 'Erstellt eine schlanke, mit ADHelper ausgelieferte Java-21-Runtime für Windows x64.'
+    inputs.property('modules', windowsRuntimeModules)
+    outputs.dir(windowsRuntimeDir)
+    doFirst {
+        delete(windowsRuntimeDir.get().asFile)
+    }
+    def jlinkExe = java21Launcher.get().metadata.installationPath.file('bin/jlink.exe').asFile
+    executable = jlinkExe.absolutePath
+    args '--strip-debug',
+         '--compress=2',
+         '--no-header-files',
+         '--no-man-pages',
+         '--add-modules', windowsRuntimeModules,
+         '--output', windowsRuntimeDir.get().asFile.absolutePath
+}
+
 tasks.named('createExe') {
-    dependsOn tasks.named('shadowJar')
+    dependsOn tasks.named('shadowJar'), tasks.named('createWindowsRuntime')
 }
 
 tasks.register('updateReleaseNotes') {
@@ -171,6 +204,10 @@ tasks.register('copyArtifacts', Copy) {
               tasks.named('updateReleaseNotes'),
               tasks.named('do_gitChangelogTask')
     from(exeFile, changeLog, releaseNotes, documentation)
+    // jlink liefert bin/, conf/ und lib/; im Paket liegen diese unter runtime/.
+    from(windowsRuntimeDir) {
+        into 'runtime'
+    }
     into(distributionFolder)
 }
 
